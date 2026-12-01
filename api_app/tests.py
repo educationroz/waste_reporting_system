@@ -3,13 +3,42 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from rest_framework.test import APIClient, APITestCase
 
 from .models import Notification, Schedule, WasteRequest
+from .route_optimizer import RouteOptimizer
 from .views import _create_notification
 
 User = get_user_model()
+
+
+class RouteOptimizerTests(SimpleTestCase):
+    def test_nearest_neighbor_route_includes_distance_and_metadata(self):
+        optimizer = RouteOptimizer((0, 0))
+
+        waypoints = optimizer.optimize_nearest_neighbor([
+            (2, 'request', 0, 2, {'prediction': 'HIGH', 'confidence': 0.9, 'reviewed': True}),
+            (1, 'bin', 0, 1, {}),
+        ])
+
+        self.assertEqual([point['id'] for point in waypoints], [1, 2])
+        self.assertAlmostEqual(waypoints[0]['distance_from_previous'], 111.19, places=1)
+        self.assertEqual(waypoints[1]['ml_prediction'], 'HIGH')
+        self.assertEqual(waypoints[1]['ml_reviewed'], True)
+
+        route_data = optimizer.get_route_data()
+        self.assertEqual(route_data['total_stops'], 2)
+        self.assertAlmostEqual(route_data['total_distance_km'], 222.39, places=1)
+        self.assertEqual(route_data['start_location'], {'latitude': 0, 'longitude': 0})
+
+    def test_empty_route_clears_previous_result(self):
+        optimizer = RouteOptimizer((0, 0))
+        optimizer.optimize_nearest_neighbor([(1, 'bin', 0, 1, {})])
+
+        self.assertEqual(optimizer.optimize_nearest_neighbor([]), [])
+        self.assertEqual(optimizer.get_route_data()['waypoints'], [])
+        self.assertEqual(optimizer.get_route_data()['total_distance_km'], 0.0)
 
 
 class LiveSyncTests(TestCase):
@@ -21,7 +50,7 @@ class LiveSyncTests(TestCase):
             username='livecit', password='pw', role='user', email='livecit@example.com')
         self.client = APIClient()
 
-    def _request(self, **kwargs):
+    def _request(self, **kwargs): 
         from django.utils import timezone
         defaults = dict(pickup_address='Live addr', scheduled_date=timezone.now(), status='pending')
         defaults.update(kwargs)

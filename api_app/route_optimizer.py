@@ -15,6 +15,7 @@ def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> fl
     dlon = lon2 - lon1
     
     a = math.sin(dlat/2)**2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon/2)**2
+    a = min(1.0, max(0.0, a))
     c = 2 * math.atan2(math.sqrt(a), math.sqrt(1-a))
     
     return R * c
@@ -58,32 +59,34 @@ def get_ml_info(obj) -> dict:
 
 class RouteOptimizer:
     """Optimizes waste pickup routes using nearest neighbor algorithm."""
-    
+
     def __init__(self, start_location: tuple[float, float]):
         """Initialize with driver's starting location."""
         self.start_lat, self.start_lon = start_location
         self.route_points = []
         self.total_distance = 0.0
-    
-def optimize_nearest_neighbor(self, locations: list) -> list[dict]:
+
+    def optimize_nearest_neighbor(self, locations: list) -> list[dict]:
         """
         Optimize route using nearest neighbor algorithm.
-        
+
         Args:
             locations: List of (id, type, lat, lon, ml_info) tuples
                       where type is 'request' or 'bin', ml_info is dict
-         
+
         Returns:
             Optimized list of waypoints with coordinates and ML info
         """
         if not locations:
+            self.route_points = []
+            self.total_distance = 0.0
             return []
-        
+
         unvisited = list(locations)
         current_lat, current_lon = self.start_lat, self.start_lon
         optimized_route = []
         total_distance = 0.0
-        
+
         while unvisited:
             # Find nearest unvisited location
             nearest_idx = 0
@@ -95,7 +98,7 @@ def optimize_nearest_neighbor(self, locations: list) -> list[dict]:
                 if dist < nearest_distance:
                     nearest_distance = dist
                     nearest_idx = idx
-            
+
             # Move to nearest location
             location_id, location_type, lat, lon, ml_info = unvisited.pop(nearest_idx)
             optimized_route.append({
@@ -108,16 +111,16 @@ def optimize_nearest_neighbor(self, locations: list) -> list[dict]:
                 'ml_confidence': ml_info.get('confidence'),
                 'ml_reviewed': ml_info.get('reviewed', False),
             })
-            
+
             total_distance += nearest_distance
             current_lat, current_lon = lat, lon
-        
+
         self.route_points = optimized_route
         self.total_distance = total_distance
-        
+
         return optimized_route
-    
-def get_route_data(self) -> dict:
+
+    def get_route_data(self) -> dict:
         """Get complete route data with waypoints and metadata."""
         return {
             'waypoints': self.route_points,
